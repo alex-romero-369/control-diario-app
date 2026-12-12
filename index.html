@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <title>Control Diario — App Privada</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+    .app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; background-color: #f8fafc; position: relative; padding-bottom: 84px; }
+    @media (min-width: 520px) { .app-shell { box-shadow: 0 0 40px rgba(15, 23, 42, 0.08); } }
+    .bottom-nav { max-width: 480px; left: 50%; transform: translateX(-50%); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .chip-active { background-color: #0f766e; color: #ffffff; border-color: #0f766e; }
+    .tab-active { color: #0f766e; }
+    .tab-inactive { color: #64748b; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+  <div class="app-shell">
+
+    <!-- =================================================================== -->
+    <!-- PANTALLA DE ACCESO PRIVADO (SIN DATOS PERSONALES EN EL CÓDIGO)      -->
+    <!-- =================================================================== -->
+    <section id="authScreen" class="min-h-screen flex flex-col justify-center px-5 py-8 space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-teal-700 text-white flex items-center justify-center shadow-md">
+          <i data-lucide="shield-check" class="w-7 h-7"></i>
+        </div>
+        <h1 class="text-xl font-extrabold text-slate-900">Control Diario Privado</h1>
+        <p class="text-xs text-slate-500">Acceso exclusivo para personas autorizadas. Tus datos viven únicamente en tu nube privada.</p>
+      </div>
+
+      <!-- Auth Mode Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200">
+        <button type="button" data-authmode="qr" class="authmode-btn py-2 rounded-xl text-xs font-semibold chip-active">Escanear QR</button>
+        <button type="button" data-authmode="code" class="authmode-btn py-2 rounded-xl text-xs font-semibold text-slate-600">Pegar código</button>
+        <button type="button" data-authmode="manual" class="authmode-btn py-2 rounded-xl text-xs font-semibold text-slate-600">Manual</button>
+      </div>
+
+      <!-- Mode 1: QR Camera Scanner -->
+      <div id="auth-qr" class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3 text-center">
+        <p class="text-xs text-slate-600">Escanea el código QR que te compartió el administrador para vincular automáticamente tu servidor y clave.</p>
+        <div id="qrReaderBox" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[210px] flex items-center justify-center text-slate-400 text-xs">
+          <span>Cámara en espera</span>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnStartQrScan" type="button" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5">
+            <i data-lucide="camera" class="w-4 h-4"></i>
+            <span>Activar cámara</span>
+          </button>
+          <button id="btnStopQrScan" type="button" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">Detener</button>
+        </div>
+      </div>
+
+      <!-- Mode 2: Paste Pairing Code -->
+      <div id="auth-code" class="hidden bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+        <label for="inputPairingCode" class="block text-xs font-semibold text-slate-700">Pega tu código de vinculación (recibido por WhatsApp o texto)</label>
+        <textarea id="inputPairingCode" rows="3" placeholder="Pega aquí el código que empieza con CDB1::..." class="w-full rounded-xl border border-slate-300 p-2.5 text-xs font-mono focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
+        <button id="btnLoginCode" type="button" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 rounded-xl text-sm">Vincular y entrar</button>
+      </div>
+
+      <!-- Mode 3: Manual URL + Key -->
+      <div id="auth-manual" class="hidden bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+        <div>
+          <label for="inputManualUrl" class="block text-xs font-semibold text-slate-700 mb-1">URL de tu Google Apps Script (/exec)</label>
+          <input id="inputManualUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+        </div>
+        <div>
+          <label for="inputManualKey" class="block text-xs font-semibold text-slate-700 mb-1">Tu clave personal (24 caracteres)</label>
+          <input id="inputManualKey" type="password" placeholder="Pega tu clave personal" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+        </div>
+        <button id="btnLoginManual" type="button" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 rounded-xl text-sm">Conectar y entrar</button>
+      </div>
+
+      <div class="text-center pt-1">
+        <button id="btnOpenRecover" type="button" class="text-xs font-semibold text-teal-700 hover:underline">¿Perdiste tu teléfono? Rotar clave por correo y teléfono</button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- APLICACIÓN PRINCIPAL (SOLO VISIBLE TRAS AUTENTICACIÓN)              -->
+    <!-- =================================================================== -->
+    <div id="appMain" class="hidden">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-teal-700 text-white px-3.5 pt-3 pb-2.5 shadow-sm space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-white/15 shrink-0">
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-200"></i>
+              </span>
+              <h1 class="text-sm font-bold truncate" id="headerTitle">Control Diario</h1>
+            </div>
+            <p class="text-[11px] text-teal-100 truncate" id="headerSubtitle">Conectado</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btnSyncNow" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[11px] font-semibold transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="syncIcon"></i>
+              <span id="syncLabel">Al día</span>
+            </button>
+            <button id="btnOpenProfile" type="button" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition" title="Mi Perfil y QR">
+              <i data-lucide="user-circle" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Selector desplegable (Mis datos vs Viendo a [Nombre], máx 10) -->
+        <div class="flex items-center gap-2">
+          <i data-lucide="eye" class="w-3.5 h-3.5 text-teal-200 shrink-0"></i>
+          <select id="viewerSelect" class="flex-1 bg-teal-800/80 text-white text-xs font-semibold rounded-xl px-2.5 py-1.5 border border-white/15 focus:outline-none focus:ring-2 focus:ring-emerald-300">
+            <option value="self">Mis datos (Propio)</option>
+          </select>
+        </div>
+      </header>
+
+      <!-- Read-Only Banner (solo cuando ve a otra persona) -->
+      <div id="readOnlyBanner" class="hidden bg-amber-100 border-b border-amber-300 px-3.5 py-2 flex items-center justify-between text-xs text-amber-950">
+        <span class="font-semibold" id="readOnlyText">Modo solo lectura</span>
+        <button id="btnBackToSelf" type="button" class="font-bold text-amber-900 underline">Volver a mis datos</button>
+      </div>
+
+      <!-- Main Views -->
+      <main class="px-3.5 pt-3.5 space-y-4">
+
+        <!-- VIEW 1: HOY -->
+        <section id="view-hoy" class="space-y-3.5 fade-in">
+          <!-- Hero KPI Card -->
+          <div class="bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 rounded-2xl p-4 text-white shadow-md">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-teal-200 font-medium">Peso actual (última toma)</p>
+                <div class="flex items-baseline gap-1.5 mt-0.5">
+                  <span class="text-3xl font-extrabold tracking-tight" id="kpiPeso">--</span>
+                  <span class="text-sm text-teal-200 font-medium">kg</span>
+                </div>
+                <p class="text-[11px] text-teal-200 mt-0.5" id="kpiFechaUltimo">Sin registros</p>
+              </div>
+              <div class="text-right">
+                <span id="kpiDeltaBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-400/20 text-emerald-200">-- kg</span>
+                <p class="text-[10px] text-teal-200 mt-1" id="kpiDeltaSub">desde inicio</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-white/15">
+              <div>
+                <p class="text-[10px] text-teal-200">IMC actual</p>
+                <p class="text-base font-bold" id="kpiImc">--</p>
+                <p class="text-[10px] text-emerald-200 truncate" id="kpiImcCat">--</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-teal-200">% Grasa aprox.</p>
+                <p class="text-base font-bold" id="kpiGrasaPct">--</p>
+                <p class="text-[10px] text-teal-200" id="kpiGrasaMeta">Meta &lt; 20%</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-teal-200">Grasa por bajar</p>
+                <p class="text-base font-bold" id="kpiGrasaBajar">--</p>
+                <p class="text-[10px] text-teal-200" id="kpiGrasaTotal">Total: --</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- BARRA RÁPIDA ESTILO CHAT (SOLO EN MODO PROPIO) -->
+          <div id="quickChatCard" class="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-xs space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">Nota / Registro rápido (con hora automática)</span>
+              <button id="btnToggleQuickPrivate" type="button" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 transition">
+                <i data-lucide="lock-open" class="w-3 h-3" id="quickPrivIcon"></i>
+                <span id="quickPrivLabel">Normal</span>
+              </button>
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar" id="quickCatChips">
+              <button type="button" data-qcat="Desayuno" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border chip-active">Desayuno</button>
+              <button type="button" data-qcat="Comida" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-600">Comida</button>
+              <button type="button" data-qcat="Cena" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-600">Cena</button>
+              <button type="button" data-qcat="Med" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-600">Med</button>
+              <button type="button" data-qcat="Peso" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-600">Peso (kg)</button>
+              <button type="button" data-qcat="Agua" class="qcat-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-600">Agua (ml)</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="quickChatInput" type="text" placeholder="Ej. 2 huevos con tocino y café sin azúcar..." class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              <button id="btnSendQuickChat" type="button" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1 shrink-0">
+                <i data-lucide="send" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Hidratación & Últimos Vitales (oculto en Nivel 1) -->
+          <div id="hoyLevel2Cards" class="grid grid-cols-2 gap-3">
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-500">Agua del día</span>
+                <i data-lucide="droplets" class="w-4 h-4 text-sky-500"></i>
+              </div>
+              <p class="text-xl font-bold text-slate-800 mt-1" id="kpiAguaTotal">0.00 L</p>
+              <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+                <div id="kpiAguaBar" class="bg-sky-500 h-full rounded-full transition-all" style="width: 0%"></div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1" id="kpiAguaSub">Meta: 3.0 L</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-500">Última cetona</span>
+                <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i>
+              </div>
+              <p class="text-xl font-bold text-slate-800 mt-1 truncate" id="kpiKet">--</p>
+              <p class="text-[11px] text-slate-500 mt-1 truncate" id="kpiBpSub">Presión: --</p>
+              <p class="text-[11px] text-slate-500 truncate" id="kpiSleepSub">Sueño: --</p>
+            </div>
+          </div>
+
+          <!-- Línea de Tiempo de Hoy -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-sm font-bold text-slate-800" id="timelineTitle">Línea de tiempo de hoy</h2>
+              <span class="text-[11px] font-semibold text-teal-700" id="timelineCount">0 eventos</span>
+            </div>
+            <div id="todayTimelineList" class="space-y-2"></div>
+          </div>
+
+          <!-- Estética Ideal (John McCallum) -->
+          <div id="hoyMcCallumCard" class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h2 class="text-sm font-bold text-slate-800">Estética Ideal (John McCallum)</h2>
+                <p class="text-[11px] text-slate-500" id="kpiComplexion">Complexión: --</p>
+              </div>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700" id="kpiBsa">BSA --</span>
+            </div>
+            <div id="hoyMcCallumList" class="space-y-2.5"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: REGISTRAR (FORMULARIO COMPLETO POR HORARIOS) -->
+        <section id="view-registrar" class="hidden space-y-3.5 fade-in">
+          <div id="editBanner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center justify-between">
+            <span class="text-xs font-semibold text-amber-800" id="editBannerText">Editando evento</span>
+            <button id="btnCancelEdit" type="button" class="text-xs font-bold text-amber-700 underline">Cancelar</button>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs grid grid-cols-2 gap-3">
+            <div>
+              <label for="fDate" class="block text-[11px] font-semibold text-slate-500 mb-1">Fecha</label>
+              <input id="fDate" type="date" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="fTime" class="block text-[11px] font-semibold text-slate-500 mb-1">Hora exacta</label>
+              <input id="fTime" type="time" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            <button type="button" data-subtab="medidas" class="subtab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border chip-active">1. Medidas</button>
+            <button type="button" data-subtab="vitales" class="subtab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600">2. Vitales/Agua</button>
+            <button type="button" data-subtab="orina" class="subtab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600">3. Orina (10)</button>
+            <button type="button" data-subtab="entreno" class="subtab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600">4. Entreno</button>
+            <button type="button" data-subtab="notas" class="subtab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600">5. Meds/Notas</button>
+          </div>
+
+          <div id="subtab-medidas" class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">Medidas Corporales</h3>
+              <button id="btnCopyLastMeasures" type="button" class="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg">Usar últimas</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3" id="measuresGrid"></div>
+          </div>
+
+          <div id="subtab-vitales" class="hidden bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-4">
+            <div class="grid grid-cols-3 gap-2">
+              <div><label for="fSys" class="block text-[11px] text-slate-500 mb-1">SYS</label><input id="fSys" type="number" inputmode="decimal" placeholder="115" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
+              <div><label for="fDia" class="block text-[11px] text-slate-500 mb-1">DIA</label><input id="fDia" type="number" inputmode="decimal" placeholder="72" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
+              <div><label for="fPulse" class="block text-[11px] text-slate-500 mb-1">Pulso</label><input id="fPulse" type="number" inputmode="decimal" placeholder="70" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div><label for="fTempManos" class="block text-[11px] font-semibold text-slate-600 mb-1">Temp. Manos (°C)</label><input id="fTempManos" type="number" step="0.1" inputmode="decimal" placeholder="35.8" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+              <div><label for="fTempPies" class="block text-[11px] font-semibold text-slate-600 mb-1">Temp. Pies (°C)</label><input id="fTempPies" type="number" step="0.1" inputmode="decimal" placeholder="36.0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+            </div>
+            <div class="pt-2 border-t border-slate-100">
+              <label for="fSueno" class="block text-[11px] font-semibold text-slate-600 mb-1">Horas de sueño</label>
+              <input id="fSueno" type="number" step="0.5" inputmode="decimal" placeholder="8" class="w-32 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="pt-2 border-t border-slate-100 space-y-2.5">
+              <h4 class="text-xs font-bold text-slate-700">Hidratación (ml)</h4>
+              <div class="grid grid-cols-3 gap-2">
+                <div><label for="fAguaEntreno" class="block text-[10px] text-slate-500 mb-1">Entreno</label><input id="fAguaEntreno" type="number" inputmode="numeric" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm" /></div>
+                <div><label for="fAguaAlimentos" class="block text-[10px] text-slate-500 mb-1">Alimentos</label><input id="fAguaAlimentos" type="number" inputmode="numeric" placeholder="500" class="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm" /></div>
+                <div><label for="fAguaMeds" class="block text-[10px] text-slate-500 mb-1">Meds</label><input id="fAguaMeds" type="number" inputmode="numeric" placeholder="300" class="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm" /></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="subtab-orina" class="hidden bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">Orina (10 parámetros)</h3>
+              <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
+                <input id="fUrineNA" type="checkbox" checked class="w-4 h-4 rounded text-teal-600" />
+                <span>Sin prueba</span>
+              </label>
+            </div>
+            <div id="urineStripContainer" class="space-y-3"></div>
+          </div>
+
+          <div id="subtab-entreno" class="hidden bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">Entrenamiento</h3>
+            <div id="exerciseChips" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex gap-2">
+              <input id="fCustomExercise" type="text" placeholder="Otro ejercicio..." class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <button id="btnAddExercise" type="button" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">Añadir</button>
+            </div>
+            <div id="selectedExercisesList" class="space-y-1.5"></div>
+            <textarea id="fNotaEntreno" rows="2" placeholder="Nota del entrenamiento..." class="w-full rounded-xl border border-slate-300 p-2.5 text-sm"></textarea>
+          </div>
+
+          <div id="subtab-notas" class="hidden bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">Medicamentos y Comentario</h3>
+            <div id="medsCheckGrid" class="grid grid-cols-2 gap-2"></div>
+            <textarea id="fNotaDia" rows="4" placeholder="Comentarios de este momento del día..." class="w-full rounded-xl border border-slate-300 p-2.5 text-sm"></textarea>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input id="fEsPrivado" type="checkbox" class="w-4 h-4 rounded text-teal-600" />
+              <span class="text-xs font-semibold text-slate-700">🔒 Privado solo para mí (oculto incluso en Nivel 3)</span>
+            </label>
+          </div>
+
+          <button id="btnSaveRecord" type="button" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 px-4 rounded-2xl shadow-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            <span id="btnSaveText">Guardar evento</span>
+          </button>
+        </section>
+
+        <!-- VIEW 3: PROGRESO -->
+        <section id="view-progreso" class="hidden space-y-4 fade-in">
+          <div class="flex items-center justify-between bg-white rounded-2xl p-2 border border-slate-200/80">
+            <span class="text-xs font-semibold text-slate-500 pl-2">Rango (última toma/día):</span>
+            <div class="flex gap-1">
+              <button type="button" data-range="14" class="range-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600">14d</button>
+              <button type="button" data-range="30" class="range-btn px-3 py-1.5 rounded-xl text-xs font-semibold chip-active">30d</button>
+              <button type="button" data-range="all" class="range-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600">Todo</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-bold text-slate-800">Evolución de Peso (kg)</h3>
+              <span class="text-xs font-semibold text-teal-700" id="chartWeightMinMax">--</span>
+            </div>
+            <div class="relative h-56"><canvas id="chartWeight"></canvas></div>
+          </div>
+
+          <div id="progresoLevel2Wrap" class="space-y-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-2">Medidas Corporales (cm)</h3>
+              <div class="relative h-56"><canvas id="chartMeasures"></canvas></div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-2">Presión Arterial y Sueño</h3>
+              <div class="relative h-56"><canvas id="chartVitals"></canvas></div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-2">Cetonas en Orina (KET)</h3>
+              <div class="relative h-48"><canvas id="chartKetones"></canvas></div>
+            </div>
+          </div>
+
+          <div id="progresoLevel1Notice" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 text-center">
+            Visualizando en <strong>Nivel 1 (Solo progreso)</strong>. Medidas detalladas, vitales y orina requieren Nivel 2 o superior.
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+            <h3 class="text-sm font-bold text-slate-800 mb-2">Escala IMC (OMS)</h3>
+            <div id="omsTableContainer" class="space-y-1.5 text-xs"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: PLAN PERSONAL -->
+        <section id="view-plan" class="hidden space-y-3.5 fade-in">
+          <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80">
+            <button type="button" data-plantab="dieta" class="plantab-btn py-2 rounded-xl text-xs font-semibold chip-active">Dieta</button>
+            <button type="button" data-plantab="medicamento" class="plantab-btn py-2 rounded-xl text-xs font-semibold text-slate-600">Meds</button>
+            <button type="button" data-plantab="rutina" class="plantab-btn py-2 rounded-xl text-xs font-semibold text-slate-600">Rutinas</button>
+          </div>
+          <div id="planListContainer" class="space-y-2.5"></div>
+          <div id="planAddCard" class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+            <h4 class="text-xs font-bold text-slate-800">Agregar ítem a mi plan personal</h4>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="newPlanTipo" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white">
+                <option value="dieta_inicial">Dieta Inicial</option>
+                <option value="dieta_secular">Dieta Continuatoria</option>
+                <option value="medicamento">Medicamento</option>
+                <option value="rutina">Rutina</option>
+              </select>
+              <input id="newPlanHorario" type="text" placeholder="Horario o Día" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs" />
+            </div>
+            <input id="newPlanTitulo" type="text" placeholder="Título (ej. Suplemento, Lunes...)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <textarea id="newPlanDetalle" rows="2" placeholder="Detalle / dosis / notas..." class="w-full rounded-xl border border-slate-300 p-2.5 text-xs"></textarea>
+            <button id="btnAddPlanItem" type="button" class="w-full bg-teal-600 text-white font-semibold py-2.5 rounded-xl text-xs">Guardar en mi plan</button>
+          </div>
+        </section>
+
+        <!-- VIEW 5: MÁS (HISTORIAL, PERMISOS POR ID Y ADMIN) -->
+        <section id="view-mas" class="hidden space-y-3.5 fade-in">
+          <div class="flex gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80">
+            <button type="button" data-mastab="historial" class="mastab-btn flex-1 py-2 rounded-xl text-xs font-semibold chip-active">Historial</button>
+            <button type="button" data-mastab="permisos" class="mastab-btn flex-1 py-2 rounded-xl text-xs font-semibold text-slate-600 relative">
+              Permisos <span id="badgePending" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">0</span>
+            </button>
+            <button type="button" data-mastab="admin" id="tabBtnAdmin" class="hidden mastab-btn flex-1 py-2 rounded-xl text-xs font-semibold text-slate-600">Admin</button>
+          </div>
+
+          <!-- SUB: HISTORIAL -->
+          <div id="mas-historial" class="space-y-3">
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 flex gap-2">
+              <button id="btnExportCsv" type="button" class="flex-1 bg-teal-600 text-white text-xs font-semibold py-2.5 rounded-xl">Exportar CSV (Excel)</button>
+              <button id="btnExportJson" type="button" class="flex-1 bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-xl">Respaldo JSON</button>
+            </div>
+            <input id="histSearch" type="text" placeholder="Buscar fecha, nota, ejercicio..." class="w-full bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm" />
+            <div id="historyList" class="space-y-2.5"></div>
+          </div>
+
+          <!-- SUB: PERMISOS DE VISUALIZACIÓN -->
+          <div id="mas-permisos" class="hidden space-y-3.5">
+            <!-- Mi ID -->
+            <div class="bg-teal-50 border border-teal-200 rounded-2xl p-3.5 flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold text-teal-800">Tu ID personal para compartir:</p>
+                <p class="text-base font-extrabold text-teal-950 font-mono" id="myUserIdDisplay">--</p>
+              </div>
+              <button id="btnCopyMyId" type="button" class="px-3 py-2 rounded-xl bg-teal-700 text-white text-xs font-semibold">Copiar ID</button>
+            </div>
+
+            <!-- Solicitar acceso por ID -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-800">Solicitar visualización por ID</h3>
+                <span class="text-[11px] font-bold text-slate-500" id="permQuotaLabel">0 / 10</span>
+              </div>
+              <div class="flex gap-2">
+                <input id="inputTargetId" type="text" placeholder="Ej. CappuccinoLaura87" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" />
+                <button id="btnSendPermReq" type="button" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">Solicitar</button>
+              </div>
+              <p class="text-[11px] text-slate-500">Nadie puede ver tus datos sin tu aprobación. Límite máximo: 10 personas en tu lista.</p>
+            </div>
+
+            <!-- Solicitudes recibidas y permisos otorgados -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+              <h3 class="text-sm font-bold text-slate-800">Quién solicita o puede ver mis datos</h3>
+              <div id="permReceivedList" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Personas que puedo ver (máx 10) -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+              <h3 class="text-sm font-bold text-slate-800">Personas que puedo visualizar (máx. 10)</h3>
+              <div id="permSentList" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- SUB: ADMIN (SOLO ROL === "admin") -->
+          <div id="mas-admin" class="hidden space-y-3.5">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-3">
+              <h3 class="text-sm font-bold text-slate-800">Alta de nuevo usuario autorizado</h3>
+              <div class="grid grid-cols-2 gap-2.5">
+                <input id="admNombre" type="text" placeholder="Nombre" class="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="admCorreo" type="email" placeholder="Correo electrónico" class="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="admTel" type="tel" placeholder="Teléfono (10 dígitos)" class="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="admEstatura" type="number" step="0.01" placeholder="Estatura (ej. 1.65)" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <select id="admSexo" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white">
+                  <option value="Mujer">Mujer</option>
+                  <option value="Hombre">Hombre</option>
+                </select>
+              </div>
+              <button id="btnAdmCreate" type="button" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 rounded-xl text-xs">Crear usuario y generar QR de acceso</button>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+              <h3 class="text-sm font-bold text-slate-800">Usuarios registrados</h3>
+              <div id="admUsersList" class="space-y-2"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Nav -->
+      <nav class="bottom-nav fixed bottom-0 w-full z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5">
+        <div class="grid grid-cols-5 gap-1">
+          <button type="button" data-nav="hoy" class="nav-btn flex flex-col items-center py-1 rounded-xl tab-active"><i data-lucide="layout-dashboard" class="w-5 h-5"></i><span class="text-[10px] font-semibold mt-0.5">Hoy</span></button>
+          <button type="button" data-nav="registrar" id="navBtnRegistrar" class="nav-btn flex flex-col items-center py-1 rounded-xl tab-inactive"><i data-lucide="plus-square" class="w-5 h-5"></i><span class="text-[10px] font-semibold mt-0.5">Registrar</span></button>
+          <button type="button" data-nav="progreso" class="nav-btn flex flex-col items-center py-1 rounded-xl tab-inactive"><i data-lucide="trending-down" class="w-5 h-5"></i><span class="text-[10px] font-semibold mt-0.5">Progreso</span></button>
+          <button type="button" data-nav="plan" class="nav-btn flex flex-col items-center py-1 rounded-xl tab-inactive"><i data-lucide="utensils" class="w-5 h-5"></i><span class="text-[10px] font-semibold mt-0.5">Plan</span></button>
+          <button type="button" data-nav="mas" class="nav-btn flex flex-col items-center py-1 rounded-xl tab-inactive"><i data-lucide="sliders-horizontal" class="w-5 h-5"></i><span class="text-[10px] font-semibold mt-0.5">Más</span></button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- MODAL: DOBLE CONFIRMACIÓN NIVEL 3 -->
+    <div id="modalDoubleN3" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4 shadow-xl">
+        <div class="flex items-center gap-2 text-rose-600">
+          <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+          <h3 class="text-sm font-extrabold">Confirmación Doble — Nivel 3</h3>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed" id="doubleN3Desc">Estás a punto de autorizar acceso a tus comentarios diarios.</p>
+        <label class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer text-xs text-rose-950 font-medium">
+          <input id="chkDoubleN3" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-rose-600" />
+          <span>Confirmo por segunda vez que esta persona podrá leer mis comentarios personales (excepto los que marque con 🔒 Privado solo para mí).</span>
+        </label>
+        <div class="flex gap-2">
+          <button id="btnCancelDoubleN3" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">Cancelar</button>
+          <button id="btnConfirmDoubleN3" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Aprobar Nivel 3</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: QR DE ACCESO GENERADO (ADMIN / MI PROPIO QR) -->
+    <div id="modalQrShare" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-3.5 shadow-xl text-center">
+        <h3 class="text-sm font-extrabold text-slate-900" id="qrShareTitle">QR de Vinculación</h3>
+        <p class="text-xs text-slate-500" id="qrShareSub">Incluye automáticamente servidor y clave única.</p>
+        <div id="qrCodeCanvas" class="flex justify-center py-2"></div>
+        <p class="text-[11px] font-mono bg-slate-100 p-2 rounded-xl break-all text-slate-700" id="qrShareUserId"></p>
+        <div class="flex gap-2">
+          <button id="btnCopyPairingText" type="button" class="flex-1 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold">Copiar código texto</button>
+          <button id="btnCloseQrShare" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: RECUPERAR / ROTAR CLAVE -->
+    <div id="modalRecover" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-3.5 shadow-xl">
+        <h3 class="text-sm font-extrabold text-slate-900">Rotar clave (teléfono perdido)</h3>
+        <p class="text-xs text-slate-500">Se invalidará inmediatamente el dispositivo anterior y recibirás una nueva clave en tu correo.</p>
+        <input id="recUrl" type="url" placeholder="URL de tu Apps Script (/exec)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        <input id="recCorreo" type="email" placeholder="Correo registrado" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        <input id="recTel" type="tel" placeholder="Teléfono registrado (10 dígitos)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        <div class="flex gap-2">
+          <button id="btnCloseRecover" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">Cancelar</button>
+          <button id="btnSubmitRecover" type="button" class="flex-1 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold">Rotar y enviar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PERFIL -->
+    <div id="modalProfile" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+      <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3.5 shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Mi Perfil y Dispositivo</h3>
+          <button id="btnCloseProfile" type="button" class="p-1 text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="pNombre" type="text" placeholder="Nombre" class="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          <input id="pEstatura" type="number" step="0.01" placeholder="Estatura (m)" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          <input id="pEdad" type="number" placeholder="Edad" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          <select id="pSexo" class="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"><option value="Hombre">Hombre</option><option value="Mujer">Mujer</option></select>
+          <textarea id="pTratamiento" rows="2" placeholder="Tratamiento" class="col-span-2 rounded-xl border border-slate-300 p-2 text-xs"></textarea>
+        </div>
+        <button id="btnSaveProfile" type="button" class="w-full bg-teal-600 text-white font-bold py-2.5 rounded-xl text-xs">Guardar cambios</button>
+        <div class="flex gap-2 pt-2 border-t border-slate-100">
+          <button id="btnShowMyQr" type="button" class="flex-1 py-2 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold">Ver mi QR de acceso</button>
+          <button id="btnLogout" type="button" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg">
+      <span id="toastMsg">Listo</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN Y CONSTANTES (0 DATOS PERSONALES EMBEBIDOS)
+    // =========================================================================
+    const STORE_AUTH = "cdb_auth_v1";
+    const STORE_CACHE = "cdb_cache_v1";
+    const STORE_QUEUE = "cdb_sync_queue_v1";
+
+    const MEASURE_FIELDS = [
+      { key: "peso", label: "Peso (kg)", step: "0.05" },
+      { key: "cintura", label: "Cintura (cm)", step: "0.1" },
+      { key: "abdomen", label: "Abdomen (cm)", step: "0.1" },
+      { key: "busto", label: "Busto/Pecho (cm)", step: "0.1" },
+      { key: "hombros", label: "Hombros (cm)", step: "0.1" },
+      { key: "cadera", label: "Cadera (cm)", step: "0.1" },
+      { key: "muslo", label: "Muslo (cm)", step: "0.1" },
+      { key: "brazo", label: "Brazo (cm)", step: "0.1" },
+      { key: "pantorrilla", label: "Pantorrilla (cm)", step: "0.1" },
+      { key: "muneca", label: "Muñeca (cm)", step: "0.1" },
+      { key: "tobillo", label: "Tobillo (cm)", step: "0.1" }
+    ];
+
+    const URINE_PARAMS = [
+      { key: "leu", label: "LEU", options: ["-", "15+", "70+", "125++", "250++", "500+++"] },
+      { key: "nt", label: "NT", options: ["-", "+"] },
+      { key: "uro", label: "URO", options: ["-", "0.2(3.5)", "1(17)", "2(35)", "4(70)"] },
+      { key: "pro", label: "PRO", options: ["-", "15(0.15)+-", "30(0.3)+", "100(1.0)++", "300(3.0)+++", "2000(20)++++"] },
+      { key: "ph", label: "pH", options: ["5.0", "5.5", "6.0", "6.5", "7.0", "7.5", "8.0"] },
+      { key: "blo", label: "BLO", options: ["-", "+-", "+", "5-10", "50+"] },
+      { key: "sg", label: "SG", options: ["1.000", "1.005", "1.010", "1.015", "1.020", "1.025", "1.030"] },
+      { key: "ket", label: "KET", options: ["-", "5(0.5)+-", "15(1.5)+", "40(4.0)++", "80(8.0)+++", "120(12)+++", "160(16.0)++++"] },
+      { key: "bil", label: "BIL", options: ["-", "1(17)+", "1.5(25)++", "3(50)+++"] },
+      { key: "glu", label: "GLU", options: ["-", "100+", "250++", "500+++"] }
+    ];
+
+    const FREQUENT_EX = ["Sentadilla con barra", "Peso muerto", "Espalda en TRX", "Pecho en TRX", "Abdominales", "Azote de cuerda", "Bicep con barra", "Press militar", "Desplante al frente", "Plancha", "Sentadilla sumo", "Fondos asistidos"];
+    const MEDS_OPTS = ["Mazindol (½)", "Mazindol (1)", "Fenproporex", "Lipovitasi OR", "Caltrate 600+D", "Picolinato Cromo", "Ripe C.", "Garcinia", "Anara", "Electrolitos"];
+    const OMS_RANGES = [
+      { label: "Peso Bajo Severo", range: "< 16.0", min: 0, max: 15.99 },
+      { label: "Peso Bajo", range: "16.0 – 18.4", min: 16.0, max: 18.49 },
+      { label: "Peso Normal", range: "18.5 – 24.9", min: 18.5, max: 24.99 },
+      { label: "Sobrepeso", range: "25.0 – 29.9", min: 25.0, max: 29.99 },
+      { label: "Obesidad Moderada", range: "30.0 – 34.9", min: 30.0, max: 34.99 },
+      { label: "Obesidad Severa", range: "35.0 – 39.9", min: 35.0, max: 39.99 },
+      { label: "Obesidad Mórbida", range: "≥ 40.0", min: 40.0, max: 999 }
+    ];
+
+    let state = {
+      auth: null, // { url, clave }
+      myProfile: null,
+      viewProfile: null,
+      viewTargetId: "self",
+      viewLevel: 3,
+      aprobadosParaVer: [],
+      events: [],
+      planItems: [],
+      syncQueue: [],
+      activeNav: "hoy",
+      activeSubtab: "medidas",
+      activePlanTab: "dieta",
+      activeMasTab: "historial",
+      chartRange: "30",
+      quickCat: "Desayuno",
+      quickPrivate: false,
+      editingEventId: null,
+      formUrine: {},
+      formExercises: [],
+      formMeds: [],
+      pendingDoubleN3: null,
+      lastPairingCode: ""
+    };
+
+    let charts = { weight: null, measures: null, vitals: null, ketones: null };
+    let qrScannerInstance = null;
+
+    // =========================================================================
+    // STORAGE SEGURO Y API (CORS-SAFE text/plain)
+    // =========================================================================
+    function lsGet(key, fallback) {
+      try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+    }
+    function lsSet(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    }
+    function lsDel(key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      document.getElementById("toastMsg").textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window._tTimer);
+      window._tTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function encodePairingCode(url, clave) {
+      return "CDB1::" + btoa(unescape(encodeURIComponent(JSON.stringify({ url, clave }))));
+    }
+
+    function decodePairingCode(raw) {
+      const s = String(raw || "").trim();
+      if (s.startsWith("CDB1::")) {
+        const jsonStr = decodeURIComponent(escape(atob(s.slice(6))));
+        return JSON.parse(jsonStr);
+      }
+      return JSON.parse(s);
+    }
+
+    function uuid() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return "ev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function nowHHMM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    async function apiCall(action, payload = {}, overrideAuth = null) {
+      const auth = overrideAuth || state.auth;
+      if (!auth || !auth.url) throw new Error("Sin servidor configurado");
+      const res = await fetch(auth.url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, clave: auth.clave || "", payload })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "Error del servidor");
+      return json.data;
+    }
+
+    // =========================================================================
+    // SINCRONIZACIÓN OFFLINE (sync_queue) Y CARGA DE DATOS
+    // =========================================================================
+    function updateSyncBadge() {
+      const qLen = state.syncQueue.length;
+      const lbl = document.getElementById("syncLabel");
+      if (!navigator.onLine) {
+        lbl.textContent = qLen > 0 ? `Offline (${qLen})` : "Offline";
+      } else if (qLen > 0) {
+        lbl.textContent = `Pendientes: ${qLen}`;
+      } else {
+        lbl.textContent = "Al día";
+      }
+    }
+
+    async function flushSyncQueue() {
+      updateSyncBadge();
+      if (!navigator.onLine || !state.auth || state.syncQueue.length === 0) return;
+      try {
+        const res = await apiCall("events_sync_batch", { events: state.syncQueue });
+        const synced = new Set(res.synced_ids || []);
+        state.syncQueue = state.syncQueue.filter(e => !synced.has(e.event_id));
+        lsSet(STORE_QUEUE, state.syncQueue);
+        updateSyncBadge();
+        showToast("Sincronizado con Google Sheets");
+      } catch (err) {
+        updateSyncBadge();
+      }
+    }
+
+    async function bootSession(authObj) {
+      state.auth = authObj;
+      lsSet(STORE_AUTH, authObj);
+      state.syncQueue = lsGet(STORE_QUEUE, []);
+
+      try {
+        const loginData = await apiCall("auth_login");
+        state.myProfile = loginData.profile;
+        state.aprobadosParaVer = loginData.aprobados_para_ver || [];
+        updatePendingBadge(loginData.solicitudes_pendientes || 0);
+        document.getElementById("tabBtnAdmin").classList.toggle("hidden", state.myProfile.rol !== "admin");
+        rebuildViewerSelect();
+
+        await flushSyncQueue();
+        await loadViewEvents("self");
+        await loadMyPlan();
+
+        lsSet(STORE_CACHE, { myProfile: state.myProfile, events: state.events, planItems: state.planItems, aprobadosParaVer: state.aprobadosParaVer });
+        enterAppUI();
+      } catch (err) {
+        // Si estamos offline y tenemos caché local, permitir abrir modo offline
+        const cached = lsGet(STORE_CACHE, null);
+        if (!navigator.onLine && cached && cached.myProfile) {
+          state.myProfile = cached.myProfile;
+          state.viewProfile = cached.myProfile;
+          state.events = cached.events || [];
+          state.planItems = cached.planItems || [];
+          state.aprobadosParaVer = cached.aprobadosParaVer || [];
+          rebuildViewerSelect();
+          enterAppUI();
+          showToast("Modo offline activo (caché local)");
+        } else {
+          lsDel(STORE_AUTH);
+          state.auth = null;
+          showToast(err.message || "No se pudo iniciar sesión");
+        }
+      }
+    }
+
+    function enterAppUI() {
+      stopQrScanner();
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appMain").classList.remove("hidden");
+      buildFormSkeleton();
+      resetForm();
+      updateSyncBadge();
+      switchNav("hoy");
+    }
+
+    async function loadViewEvents(targetId) {
+      state.viewTargetId = targetId;
+      const isSelf = targetId === "self";
+      const payload = isSelf ? {} : { target_user_id: targetId };
+      const data = await apiCall("events_list", payload);
+      state.viewProfile = data.profile;
+      state.viewLevel = data.es_propio ? 3 : (Number(data.nivel_acceso) || 1);
+      state.events = data.events || [];
+
+      // Mezclar cola local pendiente si estamos viendo nuestros propios datos
+      if (isSelf && state.syncQueue.length > 0) {
+        const map = new Map(state.events.map(e => [e.event_id, e]));
+        state.syncQueue.forEach(q => {
+          if (q.eliminado) map.delete(q.event_id);
+          else map.set(q.event_id, q);
+        });
+        state.events = Array.from(map.values());
+      }
+
+      const roBanner = document.getElementById("readOnlyBanner");
+      roBanner.classList.toggle("hidden", isSelf);
+      if (!isSelf) {
+        document.getElementById("readOnlyText").textContent = `Modo solo lectura · Viendo a ${state.viewProfile.nombre} (Nivel ${state.viewLevel})`;
+      }
+      document.getElementById("quickChatCard").classList.toggle("hidden", !isSelf);
+      document.getElementById("navBtnRegistrar").classList.toggle("hidden", !isSelf);
+      if (!isSelf && state.activeNav === "registrar") switchNav("hoy");
+      renderHoy();
+      if (state.activeNav === "progreso") renderProgreso();
+      if (state.activeNav === "mas") renderHistorial();
+    }
+
+    async function loadMyPlan() {
+      try {
+        const data = await apiCall("plan_get");
+        state.planItems = data.items || [];
+      } catch (e) {}
+    }
+
+    function rebuildViewerSelect() {
+      const sel = document.getElementById("viewerSelect");
+      const opts = [`<option value="self">Mis datos (${state.myProfile ? state.myProfile.nombre : "Propio"})</option>`];
+      state.aprobadosParaVer.slice(0, 10).forEach(p => {
+        opts.push(`<option value="${p.user_id}">Viendo a ${p.nombre} (Nivel ${p.nivel_acceso})</option>`);
+      });
+      sel.innerHTML = opts.join("");
+      sel.value = state.viewTargetId;
+    }
+
+    function updatePendingBadge(n) {
+      const b = document.getElementById("badgePending");
+      b.textContent = n;
+      b.classList.toggle("hidden", !n || n <= 0);
+    }
+
+    // =========================================================================
+    // CONSOLIDACIÓN DIARIA (ÚLTIMA MEDICIÓN DEL DÍA) Y FÓRMULAS
+    // =========================================================================
+    function sortEventsChrono(list) {
+      return [...list].sort((a, b) => `${a.fecha || ""} ${a.hora || "00:00"}`.localeCompare(`${b.fecha || ""} ${b.hora || "00:00"}`));
+    }
+
+    function buildDailySummary(events) {
+      const sorted = sortEventsChrono(events);
+      const byDate = {};
+      sorted.forEach(ev => {
+        const d = ev.fecha;
+        if (!d) return;
+        if (!byDate[d]) {
+          byDate[d] = {
+            fecha: d, peso: null, hombros: null, busto: null, cintura: null, abdomen: null,
+            cadera: null, muslo: null, brazo: null, pantorrilla: null, muneca: null, tobillo: null,
+            sys: null, dia: null, pulse: null, sueno_hrs: null, aguaTotalMl: 0, ket: null
+          };
+        }
+        const day = byDate[d];
+        // Última medición no nula del día
+        ["peso", "hombros", "busto", "cintura", "abdomen", "cadera", "muslo", "brazo", "pantorrilla", "muneca", "tobillo", "sys", "dia", "pulse", "sueno_hrs"].forEach(k => {
+          if (ev[k] !== null && ev[k] !== undefined && ev[k] !== "" && !Number.isNaN(Number(ev[k]))) {
+            day[k] = Number(ev[k]);
+          }
+        });
+        // Suma diaria de agua
+        day.aguaTotalMl += (Number(ev.agua_entreno_ml) || 0) + (Number(ev.agua_alimentos_ml) || 0) + (Number(ev.agua_meds_ml) || 0);
+        if (ev.orina && ev.orina.ket) day.ket = ev.orina.ket;
+      });
+      return Object.values(byDate).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    }
+
+    function lastNonNullDaily(daily, key) {
+      for (let i = daily.length - 1; i >= 0; i--) {
+        if (daily[i][key] !== null && daily[i][key] !== undefined) return Number(daily[i][key]);
+      }
+      return null;
+    }
+
+    function computeMetrics() {
+      const daily = buildDailySummary(state.events);
+      const prof = state.viewProfile || state.myProfile || { estatura_m: 1.70, sexo: "Hombre" };
+      const est = Number(prof.estatura_m) || 1.70;
+      const sexo = prof.sexo || "Hombre";
+
+      const pesoActual = lastNonNullDaily(daily, "peso");
+      const firstWeightDay = daily.find(d => d.fecha >= "2026-05-25" && d.peso !== null) || daily.find(d => d.peso !== null);
+      const pesoInicial = firstWeightDay ? firstWeightDay.peso : pesoActual;
+      const deltaPeso = (pesoActual !== null && pesoInicial !== null) ? (pesoActual - pesoInicial) : null;
+      const imcActual = pesoActual ? pesoActual / (est * est) : null;
+
+      const busto = lastNonNullDaily(daily, "busto");
+      const cintura = lastNonNullDaily(daily, "cintura");
+      const cadera = lastNonNullDaily(daily, "cadera");
+      const muslo = lastNonNullDaily(daily, "muslo");
+      const brazo = lastNonNullDaily(daily, "brazo");
+      const muneca = lastNonNullDaily(daily, "muneca") || 17.0;
+      const tobillo = lastNonNullDaily(daily, "tobillo") || 22.0;
+
+      const compN = muneca > 0 ? (est / muneca) * 100 : null;
+      const complexion = compN === null ? "--" : (sexo === "Mujer"
+        ? (compN > 11 ? "Pequeña" : compN >= 10.1 ? "Mediana" : "Grande")
+        : (compN > 10.4 ? "Pequeña" : compN >= 9.6 ? "Mediana" : "Grande"));
+
+      let pctGrasa = null, grasaTotalKg = null, grasaPorBajarKg = null;
+      if (pesoActual && cintura && cadera) {
+        const ia = (10 * (est * 100)) / Math.cbrt(pesoActual * cintura * cadera);
+        pctGrasa = sexo === "Hombre" ? (90.41 - 3.3 * ia) : (100.67 - 3.06 * ia);
+        grasaTotalKg = pesoActual * (pctGrasa / 100);
+        grasaPorBajarKg = grasaTotalKg - pesoActual * (sexo === "Hombre" ? 0.20 : 0.25);
+      }
+
+      const bsa = pesoActual ? 0.007184 * Math.pow(est * 100, 0.725) * Math.pow(pesoActual, 0.425) : null;
+      const caderaIdealM = tobillo * 3.1;
+      const pechoIdeal = sexo === "Hombre" ? muneca * 6.5 : caderaIdealM;
+      const mccallum = [
+        { nombre: "Pecho / Busto", ideal: pechoIdeal, actual: busto },
+        { nombre: "Cintura", ideal: pechoIdeal * 0.7, actual: cintura, lower: true },
+        { nombre: sexo === "Hombre" ? "Brazo y Cuello" : "Cadera", ideal: sexo === "Hombre" ? pechoIdeal * 0.36 : caderaIdealM, actual: sexo === "Hombre" ? brazo : cadera },
+        { nombre: "Muslos", ideal: sexo === "Hombre" ? pechoIdeal * 0.53 : tobillo * 1.8, actual: muslo }
+      ];
+
+      const todayDay = daily.find(d => d.fecha === todayISO()) || daily[daily.length - 1] || null;
+      const lastDay = daily[daily.length - 1] || null;
+      let lastKet = "--", lastBp = "--";
+      for (let i = daily.length - 1; i >= 0; i--) { if (daily[i].ket) { lastKet = daily[i].ket; break; } }
+      for (let i = daily.length - 1; i >= 0; i--) { if (daily[i].sys && daily[i].dia) { lastBp = `${daily[i].sys}/${daily[i].dia}${daily[i].pulse ? " (" + daily[i].pulse + ")" : ""}`; break; } }
+      const lastSleep = lastNonNullDaily(daily, "sueno_hrs");
+
+      return { daily, pesoActual, pesoInicial, deltaPeso, imcActual, pctGrasa, grasaTotalKg, grasaPorBajarKg, bsa, compN, complexion, mccallum, todayDay, lastDay, lastKet, lastBp, lastSleep, sexo };
+    }
+
+    function getImcCat(imc) {
+      if (!imc) return "--";
+      const f = OMS_RANGES.find(r => imc >= r.min && imc <= r.max);
+      return f ? f.label : "--";
+    }
+
+    // =========================================================================
+    // RENDER: HOY, PROGRESO, PLAN, HISTORIAL, PERMISOS, ADMIN
+    // =========================================================================
+    function renderHoy() {
+      const m = computeMetrics();
+      const showL2 = state.viewTargetId === "self" || state.viewLevel >= 2;
+      document.getElementById("hoyLevel2Cards").classList.toggle("hidden", !showL2);
+      document.getElementById("hoyMcCallumCard").classList.toggle("hidden", !showL2);
+
+      document.getElementById("kpiPeso").textContent = m.pesoActual !== null ? m.pesoActual.toFixed(2) : "--";
+      document.getElementById("kpiFechaUltimo").textContent = m.lastDay ? `Última fecha: ${m.lastDay.fecha}` : "Sin registros";
+      document.getElementById("kpiDeltaBadge").textContent = m.deltaPeso !== null ? `${m.deltaPeso > 0 ? "+" : ""}${m.deltaPeso.toFixed(2)} kg` : "-- kg";
+      document.getElementById("kpiDeltaSub").textContent = m.pesoInicial ? `inicio: ${m.pesoInicial.toFixed(2)} kg` : "";
+      document.getElementById("kpiImc").textContent = m.imcActual ? m.imcActual.toFixed(1) : "--";
+      document.getElementById("kpiImcCat").textContent = getImcCat(m.imcActual);
+      document.getElementById("kpiGrasaPct").textContent = (showL2 && m.pctGrasa) ? `${m.pctGrasa.toFixed(1)}%` : "--";
+      document.getElementById("kpiGrasaMeta").textContent = m.sexo === "Hombre" ? "Meta < 20%" : "Meta < 30%";
+      document.getElementById("kpiGrasaBajar").textContent = (showL2 && m.grasaPorBajarKg !== null) ? `${Math.max(0, m.grasaPorBajarKg).toFixed(1)} kg` : "--";
+      document.getElementById("kpiGrasaTotal").textContent = (showL2 && m.grasaTotalKg) ? `Total: ${m.grasaTotalKg.toFixed(1)} kg` : "";
+
+      if (showL2) {
+        const wMl = m.todayDay ? m.todayDay.aguaTotalMl : 0;
+        const wL = wMl / 1000;
+        const pct = Math.min(100, Math.round((wL / 3.0) * 100));
+        document.getElementById("kpiAguaTotal").textContent = `${wL.toFixed(2)} L`;
+        document.getElementById("kpiAguaBar").style.width = `${pct}%`;
+        document.getElementById("kpiAguaSub").textContent = `${pct}% de meta (3.0 L)`;
+        document.getElementById("kpiKet").textContent = m.lastKet;
+        document.getElementById("kpiBpSub").textContent = `Presión: ${m.lastBp}`;
+        document.getElementById("kpiSleepSub").textContent = `Sueño: ${m.lastSleep ? m.lastSleep + " h" : "--"}`;
+
+        document.getElementById("kpiComplexion").textContent = `Complexión ${m.complexion} (${m.compN ? m.compN.toFixed(1) : "--"})`;
+        document.getElementById("kpiBsa").textContent = m.bsa ? `BSA ${m.bsa.toFixed(2)} m²` : "BSA --";
+        document.getElementById("hoyMcCallumList").innerHTML = m.mccallum.map(it => {
+          const diff = it.actual !== null ? Math.abs(it.actual - it.ideal).toFixed(1) : "--";
+          const bar = (it.actual && it.ideal) ? Math.min(100, Math.max(10, it.lower ? (it.ideal / it.actual) * 100 : (it.actual / it.ideal) * 100)) : 0;
+          return `<div><div class="flex justify-between text-xs mb-1"><span class="font-semibold text-slate-700">${it.nombre}</span><span><strong>${it.actual ?? "--"} cm</strong> / ${it.ideal.toFixed(1)} <span class="text-slate-400">(Δ ${diff})</span></span></div><div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div class="bg-teal-600 h-full rounded-full" style="width:${bar.toFixed(0)}%"></div></div></div>`;
+        }).join("");
+      }
+
+      // Línea de tiempo de hoy (o del último día con eventos)
+      const hoy = todayISO();
+      let tlEvents = sortEventsChrono(state.events.filter(e => e.fecha === hoy));
+      let tlTitle = `Línea de tiempo de hoy (${hoy})`;
+      if (tlEvents.length === 0 && m.lastDay) {
+        tlEvents = sortEventsChrono(state.events.filter(e => e.fecha === m.lastDay.fecha));
+        tlTitle = `Último día registrado (${m.lastDay.fecha})`;
+      }
+      document.getElementById("timelineTitle").textContent = tlTitle;
+      document.getElementById("timelineCount").textContent = `${tlEvents.length} evento(s)`;
+      const tlWrap = document.getElementById("todayTimelineList");
+      if (tlEvents.length === 0) {
+        tlWrap.innerHTML = `<p class="text-xs text-slate-400 italic">Aún no hay eventos registrados.</p>`;
+      } else {
+        tlWrap.innerHTML = tlEvents.map(ev => {
+          const badges = [];
+          if (ev.peso !== null && ev.peso !== undefined) badges.push(`⚖️ ${ev.peso} kg`);
+          const ag = (Number(ev.agua_entreno_ml) || 0) + (Number(ev.agua_alimentos_ml) || 0) + (Number(ev.agua_meds_ml) || 0);
+          if (ag > 0) badges.push(`💧 ${ag} ml`);
+          if (ev.orina && ev.orina.ket) badges.push(`🔥 KET ${ev.orina.ket}`);
+          if (Array.isArray(ev.ejercicios) && ev.ejercicios.length) badges.push(`🏋️ ${ev.ejercicios.length} ej.`);
+          return `
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-teal-800">${ev.hora || "08:00"} · ${ev.categoria_rapida || ev.tipo_evento || "Registro"}</span>
+                ${ev.es_privado ? `<span class="text-rose-600 font-semibold">🔒 Privado</span>` : ""}
+              </div>
+              ${badges.length ? `<div class="flex flex-wrap gap-1.5 text-[11px] font-medium text-slate-700">${badges.map(b => `<span class="bg-white px-2 py-0.5 rounded-md border border-slate-200">${b}</span>`).join("")}</div>` : ""}
+              ${ev.nota_dia ? `<p class="text-xs text-slate-600 whitespace-pre-line">${ev.nota_dia}</p>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderProgreso() {
+      const m = computeMetrics();
+      const showL2 = state.viewTargetId === "self" || state.viewLevel >= 2;
+      document.getElementById("progresoLevel2Wrap").classList.toggle("hidden", !showL2);
+      document.getElementById("progresoLevel1Notice").classList.toggle("hidden", showL2);
+
+      const recent = m.daily.filter(d => d.fecha >= "2026-01-01");
+      const subset = state.chartRange === "all" ? recent : recent.slice(-Number(state.chartRange));
+      const labels = subset.map(d => d.fecha.slice(5));
+
+      Object.keys(charts).forEach(k => { if (charts[k]) { charts[k].destroy(); charts[k] = null; } });
+      const weights = subset.map(d => d.peso);
+      const vw = weights.filter(w => w !== null);
+      document.getElementById("chartWeightMinMax").textContent = vw.length ? `Mín ${Math.min(...vw).toFixed(1)} · Máx ${Math.max(...vw).toFixed(1)} kg` : "--";
+
+      if (window.Chart) {
+        charts.weight = new Chart(document.getElementById("chartWeight"), {
+          type: "line",
+          data: { labels, datasets: [{ label: "Peso (kg)", data: weights, borderColor: "#0f766e", backgroundColor: "rgba(15,118,110,0.12)", fill: true, tension: 0.3, spanGaps: true, pointRadius: 2.5 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+        if (showL2) {
+          charts.measures = new Chart(document.getElementById("chartMeasures"), {
+            type: "line",
+            data: {
+              labels,
+              datasets: [
+                { label: "Cintura", data: subset.map(d => d.cintura), borderColor: "#0f766e", tension: 0.3, spanGaps: true, pointRadius: 1.5 },
+                { label: "Abdomen", data: subset.map(d => d.abdomen), borderColor: "#f59e0b", tension: 0.3, spanGaps: true, pointRadius: 1.5 },
+                { label: "Cadera", data: subset.map(d => d.cadera), borderColor: "#6366f1", tension: 0.3, spanGaps: true, pointRadius: 1.5 },
+                { label: "Busto", data: subset.map(d => d.busto), borderColor: "#ec4899", tension: 0.3, spanGaps: true, pointRadius: 1.5 }
+              ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } } } }
+          });
+          charts.vitals = new Chart(document.getElementById("chartVitals"), {
+            type: "line",
+            data: {
+              labels,
+              datasets: [
+                { label: "SYS", data: subset.map(d => d.sys), borderColor: "#e11d48", tension: 0.25, spanGaps: true, pointRadius: 1.5 },
+                { label: "DIA", data: subset.map(d => d.dia), borderColor: "#fb7185", tension: 0.25, spanGaps: true, pointRadius: 1.5 },
+                { label: "Sueño (h)", data: subset.map(d => d.sueno_hrs), borderColor: "#0284c7", borderDash: [4, 3], tension: 0.25, spanGaps: true, pointRadius: 1.5 }
+              ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } } } }
+          });
+          const ketVals = subset.map(d => {
+            if (!d.ket || d.ket === "-") return null;
+            const mm = String(d.ket).match(/(\d+(?:\.\d+)?)/);
+            return mm ? parseFloat(mm[1]) : 0;
+          });
+          charts.ketones = new Chart(document.getElementById("chartKetones"), {
+            type: "bar",
+            data: { labels, datasets: [{ label: "KET", data: ketVals, backgroundColor: "rgba(245,158,11,0.75)", borderRadius: 4 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+          });
+        }
+      }
+
+      document.getElementById("omsTableContainer").innerHTML = OMS_RANGES.map(r => {
+        const cur = m.imcActual && m.imcActual >= r.min && m.imcActual <= r.max;
+        return `<div class="flex justify-between px-3 py-2 rounded-xl ${cur ? "bg-teal-50 border border-teal-300 font-bold text-teal-900" : "bg-slate-50 text-slate-600"}"><span>${r.label}${cur ? " ← Actual" : ""}</span><span>${r.range}</span></div>`;
+      }).join("");
+    }
+
+    function renderPlan() {
+      document.querySelectorAll(".plantab-btn").forEach(b => {
+        const act = b.dataset.plantab === state.activePlanTab;
+        b.classList.toggle("chip-active", act);
+        b.classList.toggle("text-slate-600", !act);
+      });
+      const list = state.planItems.filter(it =>
+        state.activePlanTab === "dieta" ? (it.tipo === "dieta_inicial" || it.tipo === "dieta_secular") : it.tipo === state.activePlanTab
+      );
+      const wrap = document.getElementById("planListContainer");
+      wrap.innerHTML = list.length ? list.map(it => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-1 text-xs">
+          <div class="flex justify-between gap-2"><h4 class="font-bold text-teal-900">${it.titulo}</h4><span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[10px] font-semibold">${it.horario_o_dia || it.tipo}</span></div>
+          <p class="text-slate-700 whitespace-pre-line">${it.detalle || ""}</p>
+          ${it.notas ? `<p class="text-[11px] text-slate-500">${it.notas}</p>` : ""}
+        </div>
+      `).join("") : `<div class="bg-white rounded-2xl p-5 text-center text-xs text-slate-400">Sin elementos en esta sección. Agrega uno abajo.</div>`;
+    }
+
+    function renderHistorial() {
+      const q = (document.getElementById("histSearch").value || "").trim().toLowerCase();
+      const sortedDesc = sortEventsChrono(state.events).reverse();
+      const filtered = q ? sortedDesc.filter(e => `${e.fecha} ${e.hora} ${e.nota_dia || ""} ${e.nota_entreno || ""} ${(e.ejercicios || []).join(" ")}`.toLowerCase().includes(q)) : sortedDesc;
+      const isSelf = state.viewTargetId === "self";
+      const wrap = document.getElementById("historyList");
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">No hay registros.</div>`;
+        return;
+      }
+      wrap.innerHTML = filtered.slice(0, 120).map(e => `
+        <details class="bg-white rounded-2xl border border-slate-200/80">
+          <summary class="list-none p-3.5 cursor-pointer flex justify-between items-center">
+            <div>
+              <div class="text-xs font-bold text-teal-800">${e.fecha} · ${e.hora || "08:00"} <span class="font-normal text-slate-400">${e.categoria_rapida || ""}</span> ${e.es_privado ? "🔒" : ""}</div>
+              <div class="text-[11px] text-slate-600 mt-0.5">
+                ${e.peso !== null && e.peso !== undefined ? `<strong>${e.peso} kg</strong> · ` : ""}
+                ${e.cintura !== null && e.cintura !== undefined ? `Cintura ${e.cintura} cm · ` : ""}
+                ${e.nota_dia ? e.nota_dia.slice(0, 55) + (e.nota_dia.length > 55 ? "..." : "") : "Registro de métricas"}
+              </div>
+            </div>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+          </summary>
+          <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-100 text-xs space-y-2">
+            ${e.nota_dia ? `<p class="whitespace-pre-line text-slate-700">${e.nota_dia}</p>` : ""}
+            ${e.nota_entreno ? `<p class="whitespace-pre-line text-slate-600"><strong>Entreno:</strong> ${e.nota_entreno}</p>` : ""}
+            ${isSelf ? `<div class="flex gap-2 pt-1"><button type="button" data-editev="${e.event_id}" class="btn-edit-ev flex-1 py-2 rounded-xl bg-teal-50 text-teal-700 font-semibold text-xs">Editar</button><button type="button" data-delev="${e.event_id}" class="btn-del-ev px-4 py-2 rounded-xl bg-rose-50 text-rose-600 font-semibold text-xs">Eliminar</button></div>` : ""}
+          </div>
+        </details>
+      `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function renderPermisos() {
+      document.getElementById("myUserIdDisplay").textContent = state.myProfile ? state.myProfile.user_id : "--";
+      try {
+        const data = await apiCall("perm_inbox");
+        const rec = data.recibidas || [];
+        const env = data.enviadas || [];
+        const maxV = data.max_visualizaciones || 10;
+        document.getElementById("permQuotaLabel").textContent = `${env.length} / ${maxV}`;
+        updatePendingBadge(rec.filter(r => r.estado === "pendiente").length);
+
+        // Actualizar selector desplegable
+        state.aprobadosParaVer = env.filter(e => e.estado === "aprobado").map(e => ({
+          permiso_id: e.permiso_id, user_id: e.objetivo_id, nombre: e.objetivo_nombre, nivel_acceso: e.nivel_acceso
+        }));
+        rebuildViewerSelect();
+
+        const recWrap = document.getElementById("permReceivedList");
+        recWrap.innerHTML = rec.length ? rec.map(r => `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="font-bold text-slate-800">${r.solicitante_nombre}</p>
+                <p class="text-[11px] text-slate-500">${r.solicitante_correo}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.estado === "aprobado" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">${r.estado === "aprobado" ? "Nivel " + r.nivel_acceso : "Pendiente"}</span>
+            </div>
+            ${r.estado === "pendiente" ? `
+              <select data-nivelsel="${r.permiso_id}" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
+                <option value="1">Nivel 1 — Solo progreso (peso e IMC)</option>
+                <option value="2">Nivel 2 — Progreso + Medidas, vitales y orina</option>
+                <option value="3">Nivel 3 — Completo + Comentarios (doble confirmación)</option>
+              </select>
+              <div class="flex gap-2">
+                <button type="button" data-approve="${r.permiso_id}" data-sname="${r.solicitante_nombre}" class="btn-perm-approve flex-1 py-2 rounded-lg bg-teal-600 text-white font-semibold">Aprobar</button>
+                <button type="button" data-reject="${r.permiso_id}" class="btn-perm-reject px-3 py-2 rounded-lg bg-rose-50 text-rose-600 font-semibold">Rechazar</button>
+              </div>
+            ` : `
+              <button type="button" data-revoke="${r.permiso_id}" class="btn-perm-revoke w-full py-1.5 rounded-lg bg-rose-50 text-rose-600 font-semibold">Revocar acceso</button>
+            `}
+          </div>
+        `).join("") : `<p class="text-xs text-slate-400">No tienes solicitudes ni accesos otorgados.</p>`;
+
+        const envWrap = document.getElementById("permSentList");
+        envWrap.innerHTML = env.length ? env.map(e => `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <p class="font-bold text-slate-800">${e.objetivo_nombre}</p>
+              <p class="text-[11px] text-slate-500">${e.estado === "aprobado" ? "Aprobado · Nivel " + e.nivel_acceso : "Esperando aprobación"}</p>
+            </div>
+            <div class="flex gap-1.5">
+              ${e.estado === "aprobado" ? `<button type="button" data-viewuid="${e.objetivo_id}" class="btn-quick-view px-2.5 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">Ver</button>` : ""}
+              <button type="button" data-revoke="${e.permiso_id}" class="btn-perm-revoke px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-semibold">Quitar</button>
+            </div>
+          </div>
+        `).join("") : `<p class="text-xs text-slate-400">Aún no visualizas a nadie.</p>`;
+      } catch (err) {
+        showToast("Conéctate a internet para gestionar permisos");
+      }
+    }
+
+    async function renderAdminUsers() {
+      if (!state.myProfile || state.myProfile.rol !== "admin") return;
+      try {
+        const data = await apiCall("admin_list_users");
+        const wrap = document.getElementById("admUsersList");
+        wrap.innerHTML = (data.users || []).map(u => `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="font-bold text-slate-800">${u.nombre} <span class="font-mono text-[10px] text-teal-700">(${u.user_id})</span></span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.estado === "activo" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}">${u.estado}</span>
+            </div>
+            <p class="text-[11px] text-slate-500">${u.correo} · ${u.telefono}</p>
+            ${u.rol !== "admin" ? `
+              <div class="flex gap-2 pt-1">
+                <button type="button" data-admtoggle="${u.user_id}" data-next="${u.estado === "activo" ? "suspendido" : "activo"}" class="btn-adm-toggle flex-1 py-1.5 rounded-lg bg-slate-200 text-slate-700 font-semibold">${u.estado === "activo" ? "Suspender" : "Reactivar"}</button>
+                <button type="button" data-admrotate="${u.user_id}" data-uname="${u.nombre}" class="btn-adm-rotate flex-1 py-1.5 rounded-lg bg-teal-50 text-teal-800 font-semibold">Rotar clave / QR</button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("");
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    // =========================================================================
+    // FORMULARIO Y GUARDADO (CON COLA OFFLINE)
+    // =========================================================================
+    function buildFormSkeleton() {
+      const m = computeMetrics();
+      document.getElementById("measuresGrid").innerHTML = MEASURE_FIELDS.map(f => {
+        const last = lastNonNullDaily(m.daily, f.key);
+        return `<div><label for="m_${f.key}" class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1"><span>${f.label}</span><span class="text-slate-400 font-normal">${last ?? ""}</span></label><input id="m_${f.key}" type="number" step="${f.step}" inputmode="decimal" placeholder="${last ?? ""}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>`;
+      }).join("");
+
+      document.getElementById("urineStripContainer").innerHTML = URINE_PARAMS.map(p => `
+        <div class="pb-2 border-b border-slate-100 last:border-none">
+          <p class="text-[11px] font-bold text-slate-700 mb-1">${p.label}</p>
+          <div class="flex flex-wrap gap-1">${p.options.map(o => `<button type="button" data-ukey="${p.key}" data-uval="${o}" class="urine-chip px-2 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50">${o}</button>`).join("")}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("exerciseChips").innerHTML = FREQUENT_EX.map(ex => `<button type="button" data-ex="${ex}" class="ex-chip px-2.5 py-1 rounded-lg text-[11px] bg-slate-100 border border-slate-200">+ ${ex}</button>`).join("");
+      document.getElementById("medsCheckGrid").innerHTML = MEDS_OPTS.map(med => `<button type="button" data-med="${med}" class="med-chip text-left px-2.5 py-2 rounded-xl text-xs border border-slate-200 bg-slate-50">${med}</button>`).join("");
+    }
+
+    function updateUrineUI() {
+      const na = document.getElementById("fUrineNA").checked;
+      document.getElementById("urineStripContainer").classList.toggle("opacity-40", na);
+      document.getElementById("urineStripContainer").classList.toggle("pointer-events-none", na);
+      document.querySelectorAll(".urine-chip").forEach(b => {
+        const act = !na && state.formUrine[b.dataset.ukey] === b.dataset.uval;
+        b.classList.toggle("chip-active", act);
+        b.classList.toggle("bg-slate-50", !act);
+      });
+    }
+
+    function updateExUI() {
+      const wrap = document.getElementById("selectedExercisesList");
+      wrap.innerHTML = state.formExercises.map((ex, i) => `<div class="flex justify-between bg-teal-50 px-3 py-1.5 rounded-xl text-xs"><span>${i + 1}. ${ex}</span><button type="button" data-rmex="${i}" class="rm-ex text-rose-600 font-bold">✕</button></div>`).join("");
+    }
+
+    function updateMedsUI() {
+      document.querySelectorAll(".med-chip").forEach(b => {
+        const act = state.formMeds.includes(b.dataset.med);
+        b.classList.toggle("chip-active", act);
+        b.classList.toggle("bg-slate-50", !act);
+      });
+    }
+
+    function resetForm() {
+      state.editingEventId = null;
+      document.getElementById("editBanner").classList.add("hidden");
+      document.getElementById("btnSaveText").textContent = "Guardar evento";
+      document.getElementById("fDate").value = todayISO();
+      document.getElementById("fTime").value = nowHHMM();
+      MEASURE_FIELDS.forEach(f => { const el = document.getElementById(`m_${f.key}`); if (el) el.value = ""; });
+      ["fSys", "fDia", "fPulse", "fTempManos", "fTempPies", "fSueno", "fAguaEntreno", "fAguaAlimentos", "fAguaMeds", "fNotaEntreno", "fNotaDia"].forEach(id => { document.getElementById(id).value = ""; });
+      document.getElementById("fUrineNA").checked = true;
+      document.getElementById("fEsPrivado").checked = false;
+      state.formUrine = { leu: "-", nt: "-", uro: "0.2(3.5)", pro: "-", ph: "6.0", blo: "-", sg: "1.020", ket: "-", bil: "-", glu: "-" };
+      state.formExercises = [];
+      state.formMeds = [];
+      updateUrineUI(); updateExUI(); updateMedsUI();
+    }
+
+    async function enqueueAndSaveEvent(ev) {
+      // Actualizar estado local inmediatamente
+      const idx = state.events.findIndex(x => x.event_id === ev.event_id);
+      if (ev.eliminado) {
+        if (idx >= 0) state.events.splice(idx, 1);
+      } else if (idx >= 0) {
+        state.events[idx] = ev;
+      } else {
+        state.events.push(ev);
+      }
+      // Agregar a cola offline
+      const qIdx = state.syncQueue.findIndex(x => x.event_id === ev.event_id);
+      if (qIdx >= 0) state.syncQueue[qIdx] = ev; else state.syncQueue.push(ev);
+      lsSet(STORE_QUEUE, state.syncQueue);
+      lsSet(STORE_CACHE, { myProfile: state.myProfile, events: state.events, planItems: state.planItems, aprobadosParaVer: state.aprobadosParaVer });
+      updateSyncBadge();
+      renderHoy();
+
+      if (navigator.onLine) {
+        await flushSyncQueue();
+      } else {
+        showToast("Guardado sin conexión (se sincronizará al volver la red)");
+      }
+    }
+
+    function openQrModal(title, sub, userId, pairingCode) {
+      state.lastPairingCode = pairingCode;
+      document.getElementById("qrShareTitle").textContent = title;
+      document.getElementById("qrShareSub").textContent = sub;
+      document.getElementById("qrShareUserId").textContent = `ID: ${userId}`;
+      const box = document.getElementById("qrCodeCanvas");
+      box.innerHTML = "";
+      if (window.QRCode) {
+        new QRCode(box, { text: pairingCode, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+      }
+      document.getElementById("modalQrShare").classList.remove("hidden");
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copiado al portapapeles")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); showToast("Copiado"); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function stopQrScanner() {
+      if (qrScannerInstance) {
+        qrScannerInstance.stop().catch(() => {});
+        qrScannerInstance = null;
+      }
+      document.getElementById("btnStopQrScan").classList.add("hidden");
+    }
+
+    function switchNav(nav) {
+      state.activeNav = nav;
+      ["hoy", "registrar", "progreso", "plan", "mas"].forEach(v => document.getElementById(`view-${v}`).classList.toggle("hidden", v !== nav));
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        const act = b.dataset.nav === nav;
+        b.classList.toggle("tab-active", act);
+        b.classList.toggle("tab-inactive", !act);
+      });
+      if (nav === "hoy") renderHoy();
+      if (nav === "progreso") renderProgreso();
+      if (nav === "plan") renderPlan();
+      if (nav === "mas") {
+        if (state.activeMasTab === "historial") renderHistorial();
+        if (state.activeMasTab === "permisos") renderPermisos();
+        if (state.activeMasTab === "admin") renderAdminUsers();
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // EVENTOS DE INTERFAZ
+    // =========================================================================
+    function bindEvents() {
+      // Auth tabs
+      document.querySelectorAll(".authmode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          stopQrScanner();
+          ["qr", "code", "manual"].forEach(m => document.getElementById(`auth-${m}`).classList.toggle("hidden", m !== btn.dataset.authmode));
+          document.querySelectorAll(".authmode-btn").forEach(b => {
+            const act = b.dataset.authmode === btn.dataset.authmode;
+            b.classList.toggle("chip-active", act);
+            b.classList.toggle("text-slate-600", !act);
+          });
+        });
+      });
+
+      document.getElementById("btnStartQrScan").addEventListener("click", () => {
+        if (!window.Html5Qrcode) { showToast("Escáner no disponible, usa Pegar código"); return; }
+        stopQrScanner();
+        document.getElementById("qrReaderBox").innerHTML = "";
+        qrScannerInstance = new Html5Qrcode("qrReaderBox");
+        document.getElementById("btnStopQrScan").classList.remove("hidden");
+        qrScannerInstance.start({ facingMode: "environment" }, { fps: 10, qrbox: 180 }, (decoded) => {
+          try {
+            const parsed = decodePairingCode(decoded);
+            if (parsed.url && parsed.clave) { stopQrScanner(); bootSession(parsed); }
+          } catch (e) { showToast("QR no válido"); }
+        }).catch(() => showToast("Permite el acceso a la cámara o pega el código"));
+      });
+      document.getElementById("btnStopQrScan").addEventListener("click", stopQrScanner);
+
+      document.getElementById("btnLoginCode").addEventListener("click", () => {
+        try {
+          const parsed = decodePairingCode(document.getElementById("inputPairingCode").value);
+          if (!parsed.url || !parsed.clave) throw new Error();
+          bootSession(parsed);
+        } catch (e) { showToast("Código de vinculación no válido"); }
+      });
+
+      document.getElementById("btnLoginManual").addEventListener("click", () => {
+        const url = document.getElementById("inputManualUrl").value.trim();
+        const clave = document.getElementById("inputManualKey").value.trim();
+        if (!url.startsWith("https://") || clave.length < 8) { showToast("Verifica la URL /exec y tu clave"); return; }
+        bootSession({ url, clave });
+      });
+
+      // Recover modal
+      document.getElementById("btnOpenRecover").addEventListener("click", () => document.getElementById("modalRecover").classList.remove("hidden"));
+      document.getElementById("btnCloseRecover").addEventListener("click", () => document.getElementById("modalRecover").classList.add("hidden"));
+      document.getElementById("btnSubmitRecover").addEventListener("click", async () => {
+        const url = document.getElementById("recUrl").value.trim();
+        const correo = document.getElementById("recCorreo").value.trim();
+        const telefono = document.getElementById("recTel").value.trim();
+        try {
+          const res = await apiCall("auth_recover_key", { correo, telefono }, { url, clave: "" });
+          document.getElementById("modalRecover").classList.add("hidden");
+          showToast(res.mensaje || "Nueva clave enviada a tu correo");
+        } catch (e) { showToast(e.message); }
+      });
+
+      // Navigation & Viewer Select
+      document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchNav(b.dataset.nav)));
+      document.getElementById("viewerSelect").addEventListener("change", e => loadViewEvents(e.target.value));
+      document.getElementById("btnBackToSelf").addEventListener("click", () => { document.getElementById("viewerSelect").value = "self"; loadViewEvents("self"); });
+      document.getElementById("btnSyncNow").addEventListener("click", async () => { await flushSyncQueue(); await loadViewEvents(state.viewTargetId); });
+
+      // Quick Chat Bar
+      document.querySelectorAll(".qcat-btn").forEach(b => b.addEventListener("click", () => {
+        state.quickCat = b.dataset.qcat;
+        document.querySelectorAll(".qcat-btn").forEach(x => { const act = x.dataset.qcat === state.quickCat; x.classList.toggle("chip-active", act); x.classList.toggle("bg-slate-50", !act); x.classList.toggle("text-slate-600", !act); });
+        const inp = document.getElementById("quickChatInput");
+        inp.placeholder = state.quickCat === "Peso" ? "Ej. 82.4" : state.quickCat === "Agua" ? "Ej. 500 (ml)" : `Nota rápida de ${state.quickCat}...`;
+      }));
+      document.getElementById("btnToggleQuickPrivate").addEventListener("click", () => {
+        state.quickPrivate = !state.quickPrivate;
+        document.getElementById("quickPrivLabel").textContent = state.quickPrivate ? "Privado 🔒" : "Normal";
+        document.getElementById("btnToggleQuickPrivate").classList.toggle("bg-rose-100", state.quickPrivate);
+        document.getElementById("btnToggleQuickPrivate").classList.toggle("text-rose-700", state.quickPrivate);
+      });
+      document.getElementById("btnSendQuickChat").addEventListener("click", async () => {
+        const val = document.getElementById("quickChatInput").value.trim();
+        if (!val) return;
+        const ev = {
+          event_id: uuid(), fecha: todayISO(), hora: nowHHMM(), tipo_evento: "nota_rapida",
+          categoria_rapida: state.quickCat, es_privado: state.quickPrivate, eliminado: false,
+          nota_dia: "", peso: null, agua_alimentos_ml: null
+        };
+        if (state.quickCat === "Peso" && !Number.isNaN(Number(val.replace(",", ".")))) {
+          ev.peso = Number(val.replace(",", "."));
+          ev.tipo_evento = "medidas";
+        } else if (state.quickCat === "Agua" && !Number.isNaN(Number(val))) {
+          ev.agua_alimentos_ml = Number(val);
+          ev.tipo_evento = "agua";
+        } else {
+          ev.nota_dia = `[${state.quickCat}] ${val}`;
+        }
+        document.getElementById("quickChatInput").value = "";
+        await enqueueAndSaveEvent(ev);
+      });
+
+      // Form subtabs & controls
+      document.querySelectorAll(".subtab-btn").forEach(b => b.addEventListener("click", () => {
+        state.activeSubtab = b.dataset.subtab;
+        ["medidas", "vitales", "orina", "entreno", "notas"].forEach(s => document.getElementById(`subtab-${s}`).classList.toggle("hidden", s !== state.activeSubtab));
+        document.querySelectorAll(".subtab-btn").forEach(x => { const act = x.dataset.subtab === state.activeSubtab; x.classList.toggle("chip-active", act); x.classList.toggle("bg-white", !act); x.classList.toggle("text-slate-600", !act); });
+      }));
+      document.getElementById("btnCopyLastMeasures").addEventListener("click", () => {
+        const m = computeMetrics();
+        MEASURE_FIELDS.forEach(f => { const v = lastNonNullDaily(m.daily, f.key); if (v !== null) document.getElementById(`m_${f.key}`).value = v; });
+        showToast("Últimas medidas cargadas");
+      });
+      document.getElementById("fUrineNA").addEventListener("change", updateUrineUI);
+      document.getElementById("urineStripContainer").addEventListener("click", e => {
+        const b = e.target.closest(".urine-chip"); if (!b) return;
+        state.formUrine[b.dataset.ukey] = b.dataset.uval; updateUrineUI();
+      });
+      document.getElementById("exerciseChips").addEventListener("click", e => {
+        const b = e.target.closest(".ex-chip"); if (!b) return;
+        state.formExercises.push(b.dataset.ex); updateExUI();
+      });
+      document.getElementById("btnAddExercise").addEventListener("click", () => {
+        const v = document.getElementById("fCustomExercise").value.trim(); if (!v) return;
+        state.formExercises.push(v); document.getElementById("fCustomExercise").value = ""; updateExUI();
+      });
+      document.getElementById("selectedExercisesList").addEventListener("click", e => {
+        const b = e.target.closest(".rm-ex"); if (!b) return;
+        state.formExercises.splice(Number(b.dataset.rmex), 1); updateExUI();
+      });
+      document.getElementById("medsCheckGrid").addEventListener("click", e => {
+        const b = e.target.closest(".med-chip"); if (!b) return;
+        const idx = state.formMeds.indexOf(b.dataset.med);
+        if (idx >= 0) state.formMeds.splice(idx, 1); else state.formMeds.push(b.dataset.med);
+        updateMedsUI();
+      });
+      document.getElementById("btnCancelEdit").addEventListener("click", () => { resetForm(); showToast("Edición cancelada"); });
+      document.getElementById("btnSaveRecord").addEventListener("click", async () => {
+        const num = id => { const v = document.getElementById(id).value; return v === "" ? null : Number(v); };
+        const ev = {
+          event_id: state.editingEventId || uuid(),
+          fecha: document.getElementById("fDate").value || todayISO(),
+          hora: document.getElementById("fTime").value || nowHHMM(),
+          tipo_evento: "completo", categoria_rapida: "Registro",
+          sys: num("fSys"), dia: num("fDia"), pulse: num("fPulse"),
+          temp_manos: num("fTempManos"), temp_pies: num("fTempPies"), sueno_hrs: num("fSueno"),
+          agua_entreno_ml: num("fAguaEntreno"), agua_alimentos_ml: num("fAguaAlimentos"), agua_meds_ml: num("fAguaMeds"),
+          orina: document.getElementById("fUrineNA").checked ? null : { ...state.formUrine },
+          ejercicios: [...state.formExercises], meds: [...state.formMeds],
+          nota_entreno: document.getElementById("fNotaEntreno").value.trim(),
+          nota_dia: document.getElementById("fNotaDia").value.trim(),
+          es_privado: document.getElementById("fEsPrivado").checked, eliminado: false
+        };
+        MEASURE_FIELDS.forEach(f => { ev[f.key] = num(`m_${f.key}`); });
+        await enqueueAndSaveEvent(ev);
+        resetForm();
+        switchNav("hoy");
+      });
+
+      // Charts range & Plan tabs
+      document.querySelectorAll(".range-btn").forEach(b => b.addEventListener("click", () => {
+        state.chartRange = b.dataset.range;
+        document.querySelectorAll(".range-btn").forEach(x => { const act = x.dataset.range === state.chartRange; x.classList.toggle("chip-active", act); x.classList.toggle("text-slate-600", !act); });
+        renderProgreso();
+      }));
+      document.querySelectorAll(".plantab-btn").forEach(b => b.addEventListener("click", () => { state.activePlanTab = b.dataset.plantab; renderPlan(); }));
+      document.getElementById("btnAddPlanItem").addEventListener("click", async () => {
+        const item = {
+          plan_id: uuid(), tipo: document.getElementById("newPlanTipo").value,
+          horario_o_dia: document.getElementById("newPlanHorario").value.trim(),
+          titulo: document.getElementById("newPlanTitulo").value.trim(),
+          detalle: document.getElementById("newPlanDetalle").value.trim(), notas: "", activo: true
+        };
+        if (!item.titulo) { showToast("Escribe un título"); return; }
+        try {
+          await apiCall("plan_upsert", { items: [item] });
+          state.planItems.push(item);
+          document.getElementById("newPlanTitulo").value = "";
+          document.getElementById("newPlanDetalle").value = "";
+          renderPlan(); showToast("Agregado a tu plan");
+        } catch (e) { showToast(e.message); }
+      });
+
+      // Mas subtabs (Historial, Permisos, Admin)
+      document.querySelectorAll(".mastab-btn").forEach(b => b.addEventListener("click", () => {
+        state.activeMasTab = b.dataset.mastab;
+        ["historial", "permisos", "admin"].forEach(t => document.getElementById(`mas-${t}`).classList.toggle("hidden", t !== state.activeMasTab));
+        document.querySelectorAll(".mastab-btn").forEach(x => { const act = x.dataset.mastab === state.activeMasTab; x.classList.toggle("chip-active", act); x.classList.toggle("text-slate-600", !act); });
+        if (state.activeMasTab === "historial") renderHistorial();
+        if (state.activeMasTab === "permisos") renderPermisos();
+        if (state.activeMasTab === "admin") renderAdminUsers();
+      }));
+
+      // Historial search, edit, delete, export
+      document.getElementById("histSearch").addEventListener("input", renderHistorial);
+      document.getElementById("historyList").addEventListener("click", async e => {
+        const ed = e.target.closest(".btn-edit-ev");
+        if (ed) {
+          const ev = state.events.find(x => x.event_id === ed.dataset.editev);
+          if (!ev) return;
+          state.editingEventId = ev.event_id;
+          document.getElementById("editBanner").classList.remove("hidden");
+          document.getElementById("btnSaveText").textContent = "Actualizar evento";
+          document.getElementById("fDate").value = ev.fecha || todayISO();
+          document.getElementById("fTime").value = ev.hora || "08:00";
+          MEASURE_FIELDS.forEach(f => { document.getElementById(`m_${f.key}`).value = ev[f.key] ?? ""; });
+          document.getElementById("fSys").value = ev.sys ?? "";
+          document.getElementById("fDia").value = ev.dia ?? "";
+          document.getElementById("fPulse").value = ev.pulse ?? "";
+          document.getElementById("fTempManos").value = ev.temp_manos ?? "";
+          document.getElementById("fTempPies").value = ev.temp_pies ?? "";
+          document.getElementById("fSueno").value = ev.sueno_hrs ?? "";
+          document.getElementById("fAguaEntreno").value = ev.agua_entreno_ml ?? "";
+          document.getElementById("fAguaAlimentos").value = ev.agua_alimentos_ml ?? "";
+          document.getElementById("fAguaMeds").value = ev.agua_meds_ml ?? "";
+          document.getElementById("fNotaEntreno").value = ev.nota_entreno || "";
+          document.getElementById("fNotaDia").value = ev.nota_dia || "";
+          document.getElementById("fEsPrivado").checked = Boolean(ev.es_privado);
+          state.formExercises = Array.isArray(ev.ejercicios) ? [...ev.ejercicios] : [];
+          state.formMeds = Array.isArray(ev.meds) ? [...ev.meds] : [];
+          document.getElementById("fUrineNA").checked = !ev.orina;
+          if (ev.orina) state.formUrine = { ...ev.orina };
+          updateUrineUI(); updateExUI(); updateMedsUI();
+          switchNav("registrar");
+          return;
+        }
+        const del = e.target.closest(".btn-del-ev");
+        if (del) {
+          const ev = state.events.find(x => x.event_id === del.dataset.delev);
+          if (ev) { await enqueueAndSaveEvent(Object.assign({}, ev, { eliminado: true })); renderHistorial(); }
+        }
+      });
+
+      document.getElementById("btnExportCsv").addEventListener("click", () => {
+        const cols = ["fecha", "hora", "peso", "cintura", "abdomen", "busto", "cadera", "muslo", "brazo", "sys", "dia", "pulse", "sueno_hrs", "agua_alimentos_ml", "nota_dia"];
+        const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const csv = "\uFEFF" + cols.join(",") + "\n" + sortEventsChrono(state.events).map(e => cols.map(c => esc(e[c])).join(",")).join("\n");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+        a.download = `control_diario_${todayISO()}.csv`; a.click();
+      });
+      document.getElementById("btnExportJson").addEventListener("click", () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ profile: state.viewProfile, events: state.events }, null, 2)], { type: "application/json" }));
+        a.download = `respaldo_${todayISO()}.json`; a.click();
+      });
+
+      // Permisos actions
+      document.getElementById("btnCopyMyId").addEventListener("click", () => copyTextSafe(state.myProfile.user_id));
+      document.getElementById("btnSendPermReq").addEventListener("click", async () => {
+        const objetivo_id = document.getElementById("inputTargetId").value.trim();
+        if (!objetivo_id) return;
+        try {
+          const r = await apiCall("perm_request", { objetivo_id });
+          document.getElementById("inputTargetId").value = "";
+          showToast(r.mensaje || "Solicitud enviada");
+          renderPermisos();
+        } catch (e) { showToast(e.message); }
+      });
+
+      document.getElementById("permReceivedList").addEventListener("click", async e => {
+        const app = e.target.closest(".btn-perm-approve");
+        if (app) {
+          const pid = app.dataset.approve;
+          const sel = document.querySelector(`[data-nivelsel="${pid}"]`);
+          const nivel = Number(sel ? sel.value : 1);
+          if (nivel === 3) {
+            state.pendingDoubleN3 = { permiso_id: pid, nombre: app.dataset.sname };
+            document.getElementById("doubleN3Desc").textContent = `Vas a otorgar Nivel 3 (acceso a comentarios diarios) a ${app.dataset.sname}. Esta es una confirmación doble de seguridad.`;
+            document.getElementById("chkDoubleN3").checked = false;
+            document.getElementById("modalDoubleN3").classList.remove("hidden");
+          } else {
+            try {
+              await apiCall("perm_respond", { permiso_id: pid, decision: "aprobado", nivel_acceso: nivel, doble_confirmacion_n3: false });
+              showToast(`Aprobado en Nivel ${nivel}`); renderPermisos();
+            } catch (err) { showToast(err.message); }
+          }
+          return;
+        }
+        const rej = e.target.closest(".btn-perm-reject");
+        if (rej) {
+          try { await apiCall("perm_respond", { permiso_id: rej.dataset.reject, decision: "rechazado" }); showToast("Solicitud rechazada"); renderPermisos(); } catch (err) { showToast(err.message); }
+          return;
+        }
+        const rev = e.target.closest(".btn-perm-revoke");
+        if (rev) {
+          try { await apiCall("perm_revoke", { permiso_id: rev.dataset.revoke }); showToast("Acceso revocado"); renderPermisos(); } catch (err) { showToast(err.message); }
+        }
+      });
+
+      document.getElementById("permSentList").addEventListener("click", async e => {
+        const vw = e.target.closest(".btn-quick-view");
+        if (vw) { document.getElementById("viewerSelect").value = vw.dataset.viewuid; await loadViewEvents(vw.dataset.viewuid); switchNav("hoy"); return; }
+        const rev = e.target.closest(".btn-perm-revoke");
+        if (rev) {
+          try { await apiCall("perm_revoke", { permiso_id: rev.dataset.revoke }); showToast("Eliminado de tu lista"); renderPermisos(); } catch (err) { showToast(err.message); }
+        }
+      });
+
+      // Doble confirmación Nivel 3 modal
+      document.getElementById("btnCancelDoubleN3").addEventListener("click", () => { document.getElementById("modalDoubleN3").classList.add("hidden"); state.pendingDoubleN3 = null; });
+      document.getElementById("btnConfirmDoubleN3").addEventListener("click", async () => {
+        if (!document.getElementById("chkDoubleN3").checked) { showToast("Marca la casilla de confirmación doble"); return; }
+        if (!state.pendingDoubleN3) return;
+        try {
+          await apiCall("perm_respond", { permiso_id: state.pendingDoubleN3.permiso_id, decision: "aprobado", nivel_acceso: 3, doble_confirmacion_n3: true });
+          document.getElementById("modalDoubleN3").classList.add("hidden");
+          state.pendingDoubleN3 = null;
+          showToast("Nivel 3 aprobado con doble confirmación");
+          renderPermisos();
+        } catch (err) { showToast(err.message); }
+      });
+
+      // Admin actions
+      document.getElementById("btnAdmCreate").addEventListener("click", async () => {
+        try {
+          const res = await apiCall("admin_create_user", {
+            nombre: document.getElementById("admNombre").value.trim(),
+            correo: document.getElementById("admCorreo").value.trim(),
+            telefono: document.getElementById("admTel").value.trim(),
+            estatura_m: Number(document.getElementById("admEstatura").value) || 1.65,
+            sexo: document.getElementById("admSexo").value
+          });
+          const pCode = encodePairingCode(state.auth.url, res.clave_unica);
+          openQrModal(`Acceso para ${res.nombre}`, "Pide que escanee este QR o compártele el código de texto (se muestra una sola vez).", res.user_id, pCode);
+          ["admNombre", "admCorreo", "admTel", "admEstatura"].forEach(id => document.getElementById(id).value = "");
+          renderAdminUsers();
+        } catch (e) { showToast(e.message); }
+      });
+
+      document.getElementById("admUsersList").addEventListener("click", async e => {
+        const tg = e.target.closest(".btn-adm-toggle");
+        if (tg) {
+          try { await apiCall("admin_toggle_user", { target_user_id: tg.dataset.admtoggle, estado: tg.dataset.next }); showToast("Estado actualizado"); renderAdminUsers(); } catch (err) { showToast(err.message); }
+          return;
+        }
+        const rot = e.target.closest(".btn-adm-rotate");
+        if (rot) {
+          try {
+            const res = await apiCall("admin_rotate_key", { target_user_id: rot.dataset.admrotate });
+            const pCode = encodePairingCode(state.auth.url, res.clave_unica);
+            openQrModal(`Nueva clave para ${rot.dataset.uname}`, "La clave anterior quedó bloqueada al instante.", rot.dataset.admrotate, pCode);
+          } catch (err) { showToast(err.message); }
+        }
+      });
+
+      // QR modal & Profile modal
+      document.getElementById("btnCopyPairingText").addEventListener("click", () => copyTextSafe(state.lastPairingCode));
+      document.getElementById("btnCloseQrShare").addEventListener("click", () => document.getElementById("modalQrShare").classList.add("hidden"));
+
+      document.getElementById("btnOpenProfile").addEventListener("click", () => {
+        if (!state.myProfile) return;
+        document.getElementById("pNombre").value = state.myProfile.nombre || "";
+        document.getElementById("pEstatura").value = state.myProfile.estatura_m || 1.70;
+        document.getElementById("pEdad").value = state.myProfile.edad_inicial || 40;
+        document.getElementById("pSexo").value = state.myProfile.sexo || "Hombre";
+        document.getElementById("pTratamiento").value = state.myProfile.tratamiento || "";
+        document.getElementById("modalProfile").classList.remove("hidden");
+      });
+      document.getElementById("btnCloseProfile").addEventListener("click", () => document.getElementById("modalProfile").classList.add("hidden"));
+      document.getElementById("btnSaveProfile").addEventListener("click", async () => {
+        try {
+          const res = await apiCall("profile_update", {
+            nombre: document.getElementById("pNombre").value.trim(),
+            estatura_m: Number(document.getElementById("pEstatura").value),
+            edad_inicial: Number(document.getElementById("pEdad").value),
+            sexo: document.getElementById("pSexo").value,
+            tratamiento: document.getElementById("pTratamiento").value.trim()
+          });
+          state.myProfile = res.profile;
+          if (state.viewTargetId === "self") state.viewProfile = res.profile;
+          document.getElementById("modalProfile").classList.add("hidden");
+          renderHoy(); showToast("Perfil actualizado");
+        } catch (e) { showToast(e.message); }
+      });
+      document.getElementById("btnShowMyQr").addEventListener("click", () => {
+        document.getElementById("modalProfile").classList.add("hidden");
+        const pCode = encodePairingCode(state.auth.url, state.auth.clave);
+        openQrModal("Mi QR personal", "Úsalo para vincular otro dispositivo tuyo. No lo compartas con terceros.", state.myProfile.user_id, pCode);
+      });
+      document.getElementById("btnLogout").addEventListener("click", () => {
+        lsDel(STORE_AUTH); lsDel(STORE_CACHE);
+        state.auth = null; state.events = [];
+        document.getElementById("modalProfile").classList.add("hidden");
+        document.getElementById("appMain").classList.add("hidden");
+        document.getElementById("authScreen").classList.remove("hidden");
+        showToast("Sesión cerrada");
+      });
+
+      window.addEventListener("online", flushSyncQueue);
+      window.addEventListener("offline", updateSyncBadge);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+      bindEvents();
+      if (window.lucide) lucide.createIcons();
+      const savedAuth = lsGet(STORE_AUTH, null);
+      if (savedAuth && savedAuth.url && savedAuth.clave) {
+        bootSession(savedAuth);
+      }
+    });
+  </script>
+</body>
+</html>
