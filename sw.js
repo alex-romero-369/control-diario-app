@@ -1,33 +1,20 @@
-const CACHE_NAME = "control-diario-pwa-v2";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "control-diario-pwa-v3";
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
-  );
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
+// En iOS Safari (icono en pantalla de inicio), interceptar navegaciones con
+// event.respondWith puede provocar "el servidor no responde". Dejamos que el
+// navegador gestione la carga de forma nativa; la cola offline sigue activa en localStorage.
 self.addEventListener("fetch", (event) => {
+  if (event.request.mode === "navigate") return;
   if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-        return res;
-      })
-      .catch(() => caches.match(event.request))
-  );
 });
